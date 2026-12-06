@@ -1,74 +1,57 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { DEFAULT_MISTAKES, OUTCOMES, SESSIONS } from '@/lib/validation';
 import { Image as ImageIcon, Trash2, Search, RotateCcw } from 'lucide-react';
 
-export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [trades, setTrades] = useState<any[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
+export interface HistoryFilters {
+  q: string;
+  from: string;
+  to: string;
+  session: string;
+  outcome: string;
+  direction: string;
+  mistake: string;
+  minConf: number;
+  maxConf: number;
+  sortBy: string;
+  sortDir: 'asc' | 'desc';
+  page: number;
+}
 
-  const [search, setSearch] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [session, setSession] = useState('ALL');
-  const [outcome, setOutcome] = useState('ALL');
-  const [direction, setDirection] = useState('ALL');
-  const [mistake, setMistake] = useState('ALL');
-  const [sortBy, setSortBy] = useState('trade_date');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+export interface TradeRow {
+  id: string;
+  trade_date: string;
+  asset: string;
+  session: string;
+  direction: string;
+  outcome: string;
+  risk_percent: number;
+  planned_rr: number | null;
+  actual_rr: number | null;
+  confidence: number;
+  screenshot_count?: number;
+}
 
-  const pageSize = 15;
+interface TradeHistoryProps {
+  trades: TradeRow[];
+  total: number;
+  filters: HistoryFilters;
+  onFilterChange: (next: Partial<HistoryFilters>) => void;
+  onResetFilters: () => void;
+  onDelete: (id: string) => Promise<void>;
+}
 
-  const fetchTrades = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams({
-      page: String(page),
-      pageSize: String(pageSize),
-      sortBy,
-      sortDir,
-    });
-    if (search.trim()) params.set('search', search.trim());
-    if (fromDate) params.set('from', fromDate);
-    if (toDate) params.set('to', toDate);
-    if (session !== 'ALL') params.set('session', session);
-    if (outcome !== 'ALL') params.set('outcome', outcome);
-    if (direction !== 'ALL') params.set('direction', direction);
-    if (mistake !== 'ALL') params.set('mistake', mistake);
-
-    const res = await fetch(`/api/trades?${params.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      setTrades(data.trades || []);
-      setTotal(data.total || 0);
-    }
-    setLoading(false);
-  }, [page, sortBy, sortDir, search, fromDate, toDate, session, outcome, direction, mistake]);
-
-  useEffect(() => {
-    fetchTrades();
-  }, [fetchTrades, refreshKey]);
-
-  const resetFilters = () => {
-    setSearch('');
-    setFromDate('');
-    setToDate('');
-    setSession('ALL');
-    setOutcome('ALL');
-    setDirection('ALL');
-    setMistake('ALL');
-    setPage(1);
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this trade and all its screenshots permanently?')) return;
-    await fetch(`/api/trades?id=${id}`, { method: 'DELETE' });
-    fetchTrades();
-  };
-
+export default function TradeHistory({
+  trades,
+  total,
+  filters,
+  onFilterChange,
+  onResetFilters,
+  onDelete,
+}: TradeHistoryProps) {
+  const pageSize = 20;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
@@ -76,11 +59,13 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-bold">Trade History ({total})</h2>
-          <p className="text-xs text-[var(--text-muted)]">Click any row to inspect details, edit, or manage screenshots</p>
+          <p className="text-xs text-[var(--text-muted)]">
+            Click any row to inspect details, edit, or manage screenshots
+          </p>
         </div>
         <button
           type="button"
-          onClick={resetFilters}
+          onClick={onResetFilters}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:opacity-90"
         >
           <RotateCcw className="h-3.5 w-3.5" /> Reset Filters
@@ -93,11 +78,8 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
           <Search className="h-3.5 w-3.5 absolute left-3 top-3 text-[var(--text-muted)]" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            value={filters.q}
+            onChange={(e) => onFilterChange({ q: e.target.value, page: 1 })}
             placeholder="Search pair or notes..."
             className="w-full pl-8 pr-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs"
           />
@@ -105,30 +87,21 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
 
         <input
           type="date"
-          value={fromDate}
-          onChange={(e) => {
-            setFromDate(e.target.value);
-            setPage(1);
-          }}
+          value={filters.from}
+          onChange={(e) => onFilterChange({ from: e.target.value, page: 1 })}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs"
         />
 
         <input
           type="date"
-          value={toDate}
-          onChange={(e) => {
-            setToDate(e.target.value);
-            setPage(1);
-          }}
+          value={filters.to}
+          onChange={(e) => onFilterChange({ to: e.target.value, page: 1 })}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs"
         />
 
         <select
-          value={outcome}
-          onChange={(e) => {
-            setOutcome(e.target.value);
-            setPage(1);
-          }}
+          value={filters.outcome}
+          onChange={(e) => onFilterChange({ outcome: e.target.value, page: 1 })}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs"
         >
           <option value="ALL">All Outcomes</option>
@@ -140,11 +113,8 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
         </select>
 
         <select
-          value={session}
-          onChange={(e) => {
-            setSession(e.target.value);
-            setPage(1);
-          }}
+          value={filters.session}
+          onChange={(e) => onFilterChange({ session: e.target.value, page: 1 })}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2 text-xs"
         >
           <option value="ALL">All Sessions</option>
@@ -158,8 +128,8 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
 
       <div className="flex flex-wrap gap-2.5 text-xs">
         <select
-          value={direction}
-          onChange={(e) => setDirection(e.target.value)}
+          value={filters.direction}
+          onChange={(e) => onFilterChange({ direction: e.target.value, page: 1 })}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
         >
           <option value="ALL">Buy & Sell</option>
@@ -168,8 +138,8 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
         </select>
 
         <select
-          value={mistake}
-          onChange={(e) => setMistake(e.target.value)}
+          value={filters.mistake}
+          onChange={(e) => onFilterChange({ mistake: e.target.value, page: 1 })}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
         >
           <option value="ALL">All Mistake Tags</option>
@@ -181,11 +151,14 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
         </select>
 
         <select
-          value={`${sortBy}:${sortDir}`}
+          value={`${filters.sortBy}:${filters.sortDir}`}
           onChange={(e) => {
             const [col, dir] = e.target.value.split(':');
-            setSortBy(col);
-            setSortDir(dir as 'asc' | 'desc');
+            onFilterChange({
+              sortBy: col,
+              sortDir: dir as 'asc' | 'desc',
+              page: 1,
+            });
           }}
           className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
         >
@@ -198,14 +171,12 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
         </select>
       </div>
 
-      {loading ? (
-        <div className="py-10 text-center text-xs text-[var(--text-muted)]">Loading trades...</div>
-      ) : trades.length === 0 ? (
+      {trades.length === 0 ? (
         <div className="py-10 text-center space-y-2">
           <p className="text-sm font-medium">No trades match the current criteria.</p>
           <button
             type="button"
-            onClick={resetFilters}
+            onClick={onResetFilters}
             className="px-3 py-1.5 rounded-lg bg-red-900 text-white text-xs"
           >
             Clear Filters
@@ -234,6 +205,7 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {trades.map((t) => {
                   const rVal = typeof t.actual_rr === 'number' ? t.actual_rr : null;
+                  const shots = t.screenshot_count ?? 0;
                   return (
                     <tr key={t.id} className="hover:bg-[var(--bg-elevated)]/60">
                       <td className="py-2.5 px-2 font-mono">{t.trade_date}</td>
@@ -274,9 +246,9 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
                       </td>
                       <td className="py-2.5 px-2">{t.confidence}/10</td>
                       <td className="py-2.5 px-2">
-                        {t.screenshot_count > 0 && (
+                        {shots > 0 && (
                           <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
-                            <ImageIcon className="h-3.5 w-3.5" /> {t.screenshot_count}
+                            <ImageIcon className="h-3.5 w-3.5" /> {shots}
                           </span>
                         )}
                       </td>
@@ -289,7 +261,7 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
                         </Link>
                         <button
                           type="button"
-                          onClick={() => handleDelete(t.id)}
+                          onClick={() => onDelete(t.id)}
                           aria-label="Delete trade"
                           className="text-[var(--text-muted)] hover:text-red-400 align-middle"
                         >
@@ -332,21 +304,21 @@ export default function TradeHistory({ refreshKey = 0 }: { refreshKey?: number }
           {/* Pagination */}
           <div className="flex items-center justify-between pt-2 text-xs text-[var(--text-muted)]">
             <span>
-              Page {page} of {totalPages}
+              Page {filters.page} of {totalPages}
             </span>
             <div className="flex gap-2">
               <button
                 type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => p - 1)}
+                disabled={filters.page <= 1}
+                onClick={() => onFilterChange({ page: filters.page - 1 })}
                 className="px-3 py-1 rounded border border-[var(--border-subtle)] disabled:opacity-40"
               >
                 Prev
               </button>
               <button
                 type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                disabled={filters.page >= totalPages}
+                onClick={() => onFilterChange({ page: filters.page + 1 })}
                 className="px-3 py-1 rounded border border-[var(--border-subtle)] disabled:opacity-40"
               >
                 Next
